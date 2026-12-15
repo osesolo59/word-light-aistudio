@@ -91,6 +91,8 @@ sealed interface LyricsStreamEvent {
 }
 
 interface AiTextGenerator {
+    val providerName: String
+        get() = if (modelName.contains("gemini", ignoreCase = true)) "Gemini AI" else "Groq AI"
     val modelName: String
     suspend fun generateLyrics(request: AiLyricsRequest): AiLyricsResult
     fun generateLyricsStream(request: AiLyricsRequest): Flow<LyricsStreamEvent> = flow {
@@ -562,7 +564,8 @@ Never invent fake Bible quotations; provide only a valid book/chapter:verse refe
             request: AiLyricsRequest,
             modelName: String
         ): AiLyricsResult {
-            val json = JSONObject(rawJson)
+            val cleanJson = GroqAiTextGenerator.extractJsonObjectString(rawJson)
+            val json = JSONObject(cleanJson)
             val resolvedTitle = request.title.trim()
                 .ifBlank { json.optString("title").trim() }
                 .ifBlank { request.topic.trim() }
@@ -591,21 +594,21 @@ Never invent fake Bible quotations; provide only a valid book/chapter:verse refe
             if (!isInstrumental) {
                 if (verse1.isBlank() || chorus.isBlank()) {
                     throw AiGenerationException(
-                        message = "Gemini returned an incomplete song without Verse 1 and Chorus. Please tap Retry.",
+                        message = "AI returned an incomplete song without Verse 1 and Chorus. Please tap Retry.",
                         reason = AiFailureReason.UNKNOWN,
                         diagnosticCode = "INCOMPLETE_LYRICS_SECTIONS"
                     )
                 }
                 if (verse2.isNotBlank() && normalizeForDedup(verse1) == normalizeForDedup(verse2)) {
                     throw AiGenerationException(
-                        message = "Gemini returned duplicated verses. Please tap Retry.",
+                        message = "AI returned duplicated verses. Please tap Retry.",
                         reason = AiFailureReason.UNKNOWN,
                         diagnosticCode = "DUPLICATE_LYRICS_VERSES"
                     )
                 }
             } else if (intro.isBlank() && verse1.isBlank() && chorus.isBlank() && outro.isBlank()) {
                 throw AiGenerationException(
-                    message = "Gemini returned an empty instrumental arrangement. Please tap Retry.",
+                    message = "AI returned an empty instrumental arrangement. Please tap Retry.",
                     reason = AiFailureReason.UNKNOWN,
                     diagnosticCode = "EMPTY_INSTRUMENTAL_RESPONSE"
                 )
@@ -778,21 +781,21 @@ Never invent fake Bible quotations; provide only a valid book/chapter:verse refe
                 }?.second?.joinToString("\n").orEmpty()
                 if (v1.isBlank() || ch.isBlank()) {
                     throw AiGenerationException(
-                        message = "Gemini returned incomplete lyric sections. Please tap Retry.",
+                        message = "AI returned incomplete lyric sections. Please tap Retry.",
                         reason = AiFailureReason.UNKNOWN,
                         diagnosticCode = "INCOMPLETE_STREAMED_LYRICS"
                     )
                 }
                 if (v2.isNotBlank() && normalizeForDedup(v1) == normalizeForDedup(v2)) {
                     throw AiGenerationException(
-                        message = "Gemini returned duplicated verses. Please tap Retry.",
+                        message = "AI returned duplicated verses. Please tap Retry.",
                         reason = AiFailureReason.UNKNOWN,
                         diagnosticCode = "DUPLICATE_STREAMED_VERSES"
                     )
                 }
             } else if (dedupedSections.isEmpty()) {
                 throw AiGenerationException(
-                    message = "Gemini returned an empty response. Please tap Retry.",
+                    message = "AI returned an empty response. Please tap Retry.",
                     reason = AiFailureReason.UNKNOWN,
                     diagnosticCode = "EMPTY_STREAMED_LYRICS"
                 )
@@ -816,7 +819,7 @@ Never invent fake Bible quotations; provide only a valid book/chapter:verse refe
             fallbackMood: String?,
             language: String
         ): List<CreativeIdea> {
-            val root = JSONObject(rawJson)
+            val root = JSONObject(GroqAiTextGenerator.extractJsonObjectString(rawJson))
             val array = root.optJSONArray("ideas") ?: return emptyList()
             val results = mutableListOf<CreativeIdea>()
             val count = minOf(array.length(), 5)
@@ -871,6 +874,7 @@ Never invent fake Bible quotations; provide only a valid book/chapter:verse refe
         internal fun sanitizeDiagnostic(raw: String?): String {
             if (raw.isNullOrBlank()) return ""
             return raw
+                .replace(Regex("gsk_[A-Za-z0-9_-]{8,}"), "[REDACTED_GROQ_KEY]")
                 .replace(Regex("AIza[0-9A-Za-z_-]{10,}"), "[REDACTED_KEY]")
                 .replace(Regex("Bearer\\s+[A-Za-z0-9._~+/=-]+", RegexOption.IGNORE_CASE), "Bearer [REDACTED_TOKEN]")
                 .replace(Regex("eyJ[A-Za-z0-9_-]{10,}(?:\\.[A-Za-z0-9_-]+)*"), "[REDACTED_JWT]")
@@ -1057,7 +1061,7 @@ Never invent fake Bible quotations; provide only a valid book/chapter:verse refe
 
                 hasAppCheckAttestationFailed() -> {
                     val guidance = if (appCheckStatus.isDebugBuild) {
-                        "Register this debug build's App Check debug token from Logcat (tag: AppCheckInit) in Firebase Console -> App Check -> Apps -> Manage debug tokens, then tap Retry."
+                        "Copy your Device Debug Token below, tap Register Token to add it in Firebase Console -> App Check -> Apps -> Manage debug tokens, then tap Retry."
                     } else {
                         "Play Integrity could not attest this build. Verify the app is registered in Firebase Console -> App Check -> Apps with your SHA-256 certificate, then tap Retry."
                     }

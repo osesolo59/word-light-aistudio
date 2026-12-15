@@ -148,7 +148,7 @@ fun AiIdeaGeneratorSection(
                             modifier = Modifier.testTag("${tagPrefix}_mode_toggle")
                         ) {
                             Text(
-                                text = if (uiState.useDemoMode) "FREE DEMO" else "LIVE AI • SPARK",
+                                text = if (uiState.useDemoMode) "FREE DEMO" else "LIVE AI",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.ExtraBold,
                                 color = MaterialTheme.colorScheme.onSecondary,
@@ -158,9 +158,9 @@ fun AiIdeaGeneratorSection(
                     }
                     Text(
                         text = if (uiState.useDemoMode) {
-                            "Offline local templates enabled. Tap LIVE AI • SPARK to switch to free Firebase AI Logic."
+                            "Offline local templates enabled. Tap FREE DEMO to switch back to ${uiState.activeProviderName}."
                         } else {
-                            "Powered by free Firebase AI Logic (${uiState.activeModelLabel}) on Spark, with local demo fallback."
+                            "Powered by ${uiState.activeProviderName} (${uiState.activeModelLabel}), with local demo fallback."
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.92f)

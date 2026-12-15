@@ -12,12 +12,16 @@ internal object AppCheckProviderInstaller {
 
     const val PROVIDER_NAME = "PlayIntegrityAppCheckProviderFactory"
 
+    fun readDeviceDebugToken(context: Context, firebaseApp: FirebaseApp): String? = null
+
     fun install(
         context: Context,
         firebaseApp: FirebaseApp,
         intent: Intent?,
+        onDebugTokenReady: (String?) -> Unit,
         onTokenCheckResult: (tokenObtained: Boolean, errorDetail: String?) -> Unit
     ): Boolean {
+        onDebugTokenReady(null)
         val appCheck = FirebaseAppCheck.getInstance(firebaseApp)
         appCheck.installAppCheckProviderFactory(PlayIntegrityAppCheckProviderFactory.getInstance())
         Log.d(TAG, "Installed release App Check provider: $PROVIDER_NAME.")
@@ -41,5 +45,15 @@ internal object AppCheckProviderInstaller {
         }
 
         return false
+    }
+
+    fun fetchOrRefreshDebugToken(
+        context: Context,
+        firebaseApp: FirebaseApp,
+        suppressLogOnLaunchExtra: Boolean = false,
+        onDebugTokenReady: (String?) -> Unit,
+        onTokenCheckResult: (tokenObtained: Boolean, errorDetail: String?) -> Unit
+    ) {
+        onDebugTokenReady(null)
     }
 }

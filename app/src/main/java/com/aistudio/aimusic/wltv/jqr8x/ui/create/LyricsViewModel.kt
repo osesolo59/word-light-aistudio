@@ -43,6 +43,11 @@ sealed interface LyricsUiState {
 
 fun lyricsErrorHeadline(reason: AiFailureReason?, diagnosticCode: String = ""): String =
     when {
+        diagnosticCode == "GROQ_KEY_MISSING" -> "Groq API Key Required"
+        diagnosticCode in setOf("GROQ_INVALID_KEY", "GROQ_FORBIDDEN") -> "Invalid Groq API Key"
+        diagnosticCode == "GROQ_RATE_LIMIT_429" -> "Groq Rate Limit Reached"
+        diagnosticCode == "GROQ_MODEL_UNAVAILABLE" -> "Groq Model Unavailable"
+        diagnosticCode.startsWith("GROQ_") -> "Groq AI Generation Failure"
         diagnosticCode == "APP_CHECK_TOKEN_MISSING" -> "App Check Token Missing"
         diagnosticCode == "APP_CHECK_ATTESTATION_FAILED" -> "App Check Attestation Failed"
         diagnosticCode in setOf(
@@ -53,6 +58,14 @@ fun lyricsErrorHeadline(reason: AiFailureReason?, diagnosticCode: String = ""): 
         reason == AiFailureReason.NETWORK_UNAVAILABLE -> "Network Unavailable"
         else -> "Gemini Generation Failure"
     }
+
+fun isGroqKeyActionableError(diagnosticCode: String): Boolean =
+    diagnosticCode in setOf(
+        "GROQ_KEY_MISSING",
+        "GROQ_INVALID_KEY",
+        "GROQ_FORBIDDEN",
+        "GROQ_MODEL_UNAVAILABLE"
+    )
 
 class LyricsViewModel(private val repository: MusicRepository) : ViewModel() {
 
@@ -106,7 +119,7 @@ class LyricsViewModel(private val repository: MusicRepository) : ViewModel() {
                                         )
                                     } else {
                                         _uiState.value = LyricsUiState.Error(
-                                            message = "Gemini returned empty lyrics. Please tap Retry.",
+                                            message = "${repository.activeAiProviderName()} returned empty lyrics. Please tap Retry.",
                                             reason = AiFailureReason.UNKNOWN
                                         )
                                     }
@@ -115,7 +128,7 @@ class LyricsViewModel(private val repository: MusicRepository) : ViewModel() {
                         }
                     if (!completed) {
                         _uiState.value = LyricsUiState.Error(
-                            message = "Gemini response was incomplete. Please tap Retry.",
+                            message = "${repository.activeAiProviderName()} response was incomplete. Please tap Retry.",
                             reason = AiFailureReason.UNKNOWN
                         )
                     }
@@ -125,7 +138,7 @@ class LyricsViewModel(private val repository: MusicRepository) : ViewModel() {
             } catch (e: AiGenerationException) {
                 Log.e("LyricsVM", "AI generation failed reason=${e.reason} code=${e.diagnosticCode} http=${e.httpStatus ?: "n/a"}")
                 _uiState.value = LyricsUiState.Error(
-                    message = e.message ?: "Gemini generation failure. Please tap Retry.",
+                    message = e.message ?: "${repository.activeAiProviderName()} generation failure. Please tap Retry.",
                     reason = e.reason,
                     diagnosticCode = e.diagnosticCode
                 )
@@ -133,7 +146,7 @@ class LyricsViewModel(private val repository: MusicRepository) : ViewModel() {
                 val mapped = FirebaseAiTextGenerator.mapAiException(e)
                 Log.e("LyricsVM", "Unexpected generation failure reason=${mapped.reason} code=${mapped.diagnosticCode}")
                 _uiState.value = LyricsUiState.Error(
-                    message = mapped.message ?: "Gemini generation failure. Please tap Retry.",
+                    message = mapped.message ?: "AI generation failure. Please tap Retry.",
                     reason = mapped.reason,
                     diagnosticCode = mapped.diagnosticCode
                 )

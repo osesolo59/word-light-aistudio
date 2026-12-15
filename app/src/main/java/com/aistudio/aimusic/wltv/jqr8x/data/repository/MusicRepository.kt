@@ -5,9 +5,16 @@ import com.aistudio.aimusic.wltv.jqr8x.R
 import com.aistudio.aimusic.wltv.jqr8x.data.ai.AiIdeasResult
 import com.aistudio.aimusic.wltv.jqr8x.data.ai.AiLyricsRequest
 import com.aistudio.aimusic.wltv.jqr8x.data.ai.AiLyricsResult
+import com.aistudio.aimusic.wltv.jqr8x.data.ai.AiMusicGenerator
 import com.aistudio.aimusic.wltv.jqr8x.data.ai.AiTextGenerator
 import com.aistudio.aimusic.wltv.jqr8x.data.ai.FirebaseAiTextGenerator
+import com.aistudio.aimusic.wltv.jqr8x.data.ai.GroqAiTextGenerator
+import com.aistudio.aimusic.wltv.jqr8x.data.ai.GroqApiKeyStore
 import com.aistudio.aimusic.wltv.jqr8x.data.ai.LyricsStreamEvent
+import com.aistudio.aimusic.wltv.jqr8x.data.ai.MusicAudioPolicy
+import com.aistudio.aimusic.wltv.jqr8x.data.ai.MusicGenerationRequest
+import com.aistudio.aimusic.wltv.jqr8x.data.ai.MusicGenerationUnavailableException
+import com.aistudio.aimusic.wltv.jqr8x.data.ai.UnavailableAiMusicGenerator
 import com.aistudio.aimusic.wltv.jqr8x.data.demo.IdeaGeneratorEngine
 import com.aistudio.aimusic.wltv.jqr8x.data.bilingual.BilingualGospelHelper
 import com.aistudio.aimusic.wltv.jqr8x.data.model.AudioMixProject
@@ -40,17 +47,22 @@ import kotlinx.coroutines.tasks.await
 class MusicRepository(
     private val db: FirebaseFirestore,
     private val auth: FirebaseAuth = Firebase.auth,
-    private val aiTextGenerator: AiTextGenerator = FirebaseAiTextGenerator()
+    private val aiTextGenerator: AiTextGenerator = FirebaseAiTextGenerator(),
+    private val aiMusicGenerator: AiMusicGenerator = UnavailableAiMusicGenerator()
 ) {
     constructor(context: Context) : this(
         db = FirebaseFirestore.getInstance(
             context.applicationContext.getString(R.string.firestore_database_id)
-        )
+        ),
+        aiTextGenerator = GroqAiTextGenerator(GroqApiKeyStore.getInstance(context)),
+        aiMusicGenerator = UnavailableAiMusicGenerator()
     )
 
     companion object {
-        const val IS_DEMO_MODE = true // Strict Free Demo Mode remains active for Music/Video and fallback
+        const val IS_DEMO_MODE = true // Strict Free Demo Mode remains active for Video/Music Video and no paid Blaze functions
     }
+
+    fun isMusicGenerationAvailable(): Boolean = aiMusicGenerator.isAvailable
 
     private fun requireUserId(): String = auth.currentUser?.uid
         ?: throw IllegalStateException("User must be signed in")
@@ -161,8 +173,27 @@ class MusicRepository(
             ).joinToString(" • ")
         }.take(1000)
 
-        // Strict Free Demo Mode: always store demo song in Firestore with sample audio; never call paid backend functions
-        kotlinx.coroutines.delay(400)
+        val generationResult = aiMusicGenerator.generateMusic(
+            MusicGenerationRequest(
+                title = cleanTitle,
+                prompt = cleanPrompt,
+                lyrics = lyrics.trim().take(10000),
+                genre = cleanGenre,
+                language = cleanLanguage,
+                mood = cleanMood,
+                tempo = cleanTempo,
+                instruments = cleanInstruments,
+                vocalStyle = cleanVocalStyle,
+                isShortClip = modelId.contains("clip", ignoreCase = true)
+            )
+        )
+        val audioUrl = generationResult.audioUrl.trim()
+        if (MusicAudioPolicy.isSpokenOrInvalidSongAudio(audioUrl) ||
+            (!generationResult.hasSungVocals && !generationResult.hasInstrumentalAccompaniment)
+        ) {
+            throw MusicGenerationUnavailableException()
+        }
+
         val uid = requireUserId()
         ensureUserProfileExists()
         val profile = try {
@@ -171,7 +202,6 @@ class MusicRepository(
             null
         }
 
-        val audioUrl = "https://storage.googleapis.com/exoplayer-test-media-0/play.mp3"
         val creatorName = profile?.displayName?.ifBlank { "User" } ?: "User"
         val docRef = db.collection("songs").document()
         val payload = mapOf(
@@ -222,6 +252,8 @@ class MusicRepository(
             creatorName = creatorName
         )
     }
+
+    fun activeAiProviderName(): String = aiTextGenerator.providerName
 
     fun activeAiModelName(): String = aiTextGenerator.modelName
 

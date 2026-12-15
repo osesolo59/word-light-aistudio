@@ -49,6 +49,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import android.net.Uri
+import com.aistudio.aimusic.wltv.jqr8x.data.ai.MusicAudioPolicy
 import com.aistudio.aimusic.wltv.jqr8x.data.bilingual.BilingualGospelHelper
 import com.aistudio.aimusic.wltv.jqr8x.data.media.AudioFileShareHelper
 import com.aistudio.aimusic.wltv.jqr8x.data.media.SaveToDeviceResult
@@ -250,6 +251,9 @@ fun LibraryScreen(
                                                 }
                                         }
                                     },
+                                    onUnavailableAudio = {
+                                        actionFeedback = MusicAudioPolicy.UNAVAILABLE_MESSAGE
+                                    },
                                     onMoreClick = { songForActionsId = song.id }
                                 )
                             }
@@ -390,7 +394,11 @@ fun LibraryScreen(
                                         playlist = playlist,
                                         songsById = songsById,
                                         onPlaySong = { song ->
-                                            playerManager?.playSong(song.audioUrl, song.title)
+                                            if (MusicAudioPolicy.isPlayableMusicalAudio(song.audioUrl)) {
+                                                playerManager?.playSong(song.audioUrl, song.title)
+                                            } else {
+                                                actionFeedback = MusicAudioPolicy.UNAVAILABLE_MESSAGE
+                                            }
                                         },
                                         onRemoveSong = { songId ->
                                             scope.launch {
@@ -825,14 +833,20 @@ fun VideoPreviewDialog(
 fun SongListItem(
     song: Song,
     onToggleFavorite: () -> Unit,
+    onUnavailableAudio: () -> Unit = {},
     onMoreClick: () -> Unit = {}
 ) {
     val player = LocalMusicPlayer.current
+    val hasPlayableAudio = MusicAudioPolicy.isPlayableMusicalAudio(song.audioUrl)
     Card(
         modifier = Modifier
             .fillMaxWidth()
             .clickable {
-                player?.playSong(song.audioUrl, song.title)
+                if (hasPlayableAudio) {
+                    player?.playSong(song.audioUrl, song.title)
+                } else {
+                    onUnavailableAudio()
+                }
             },
         shape = MaterialTheme.shapes.medium
     ) {
@@ -858,14 +872,14 @@ fun SongListItem(
                     fontWeight = FontWeight.Bold
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (song.isDemo) {
+                    if (!hasPlayableAudio) {
                         Surface(
                             color = MaterialTheme.colorScheme.tertiaryContainer,
                             shape = MaterialTheme.shapes.extraSmall,
                             modifier = Modifier.padding(end = 8.dp)
                         ) {
                             Text(
-                                "DEMO",
+                                "LYRICS ONLY",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onTertiaryContainer,
                                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)

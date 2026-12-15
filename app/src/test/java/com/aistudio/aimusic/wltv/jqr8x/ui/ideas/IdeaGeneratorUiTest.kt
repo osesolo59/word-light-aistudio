@@ -163,7 +163,9 @@ class IdeaGeneratorUiTest {
 
         // 2. Tap Generate Ideas -> offline Robolectric shows fallback banner -> tap Use Demo Ideas Instead -> displays 5 ideas
         composeRule.onNodeWithTag("idea_screen_generate_ideas_button").performScrollTo().performClick()
-        composeRule.waitForIdle()
+        composeRule.waitUntil(timeoutMillis = 15_000L) {
+            composeRule.onAllNodes(hasTestTag("idea_screen_error_banner")).fetchSemanticsNodes().isNotEmpty()
+        }
         composeRule.onNodeWithTag("idea_screen_error_banner").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("idea_screen_fallback_demo_button").performScrollTo().performClick()
         composeRule.waitForIdle()

@@ -3,6 +3,8 @@ package com.aistudio.aimusic.wltv.jqr8x.ui.create
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.aistudio.aimusic.wltv.jqr8x.data.ai.MusicAudioPolicy
+import com.aistudio.aimusic.wltv.jqr8x.data.ai.MusicGenerationUnavailableException
 import com.aistudio.aimusic.wltv.jqr8x.data.model.Song
 import com.aistudio.aimusic.wltv.jqr8x.data.repository.MusicRepository
 import kotlinx.coroutines.CancellationException
@@ -15,13 +17,19 @@ sealed interface MusicUiState {
     object Idle : MusicUiState
     object Generating : MusicUiState
     data class Success(val song: Song) : MusicUiState
-    data class Error(val message: String) : MusicUiState
+    data class Error(
+        val message: String,
+        val isUnavailable: Boolean = false
+    ) : MusicUiState
 }
 
 class MusicViewModel(private val repository: MusicRepository) : ViewModel() {
 
     private val _uiState = MutableStateFlow<MusicUiState>(MusicUiState.Idle)
     val uiState: StateFlow<MusicUiState> = _uiState.asStateFlow()
+
+    val isMusicEngineAvailable: Boolean
+        get() = repository.isMusicGenerationAvailable()
 
     fun generateMusic(
         title: String,
@@ -38,7 +46,7 @@ class MusicViewModel(private val repository: MusicRepository) : ViewModel() {
         viewModelScope.launch {
             _uiState.value = MusicUiState.Generating
             try {
-                val modelId = if (isShortClip) "demo-clip" else "demo-full"
+                val modelId = if (isShortClip) "song-clip" else "song-full"
                 val taskId = java.util.UUID.randomUUID().toString()
 
                 val song = repository.generateMusicViaBackend(
@@ -58,9 +66,18 @@ class MusicViewModel(private val repository: MusicRepository) : ViewModel() {
                 _uiState.value = MusicUiState.Success(song)
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: MusicGenerationUnavailableException) {
+                Log.i("MusicVM", "Music generation unavailable: ${e.reason}")
+                _uiState.value = MusicUiState.Error(
+                    message = e.message ?: MusicAudioPolicy.UNAVAILABLE_MESSAGE,
+                    isUnavailable = true
+                )
             } catch (e: Exception) {
                 Log.e("MusicVM", "Music generation failed", e)
-                _uiState.value = MusicUiState.Error(e.localizedMessage ?: "Music generation failed.")
+                _uiState.value = MusicUiState.Error(
+                    message = e.localizedMessage ?: MusicAudioPolicy.UNAVAILABLE_MESSAGE,
+                    isUnavailable = false
+                )
             }
         }
     }

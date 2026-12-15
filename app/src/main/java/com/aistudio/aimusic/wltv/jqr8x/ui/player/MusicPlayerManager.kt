@@ -132,6 +132,11 @@ class MusicPlayerManager(
     }
 
     fun playSong(url: String, title: String) {
+        if (com.aistudio.aimusic.wltv.jqr8x.data.ai.MusicAudioPolicy.isSpokenOrInvalidSongAudio(url)) {
+            _isPlaying.value = false
+            _playbackError.value = com.aistudio.aimusic.wltv.jqr8x.data.ai.MusicAudioPolicy.UNAVAILABLE_MESSAGE
+            return
+        }
         _playbackError.value = null
         val mediaItem = buildMediaItem(url, title)
         _currentSongTitle.value = title
@@ -147,6 +152,10 @@ class MusicPlayerManager(
     }
 
     fun addToQueue(url: String, title: String) {
+        if (com.aistudio.aimusic.wltv.jqr8x.data.ai.MusicAudioPolicy.isSpokenOrInvalidSongAudio(url)) {
+            _playbackError.value = com.aistudio.aimusic.wltv.jqr8x.data.ai.MusicAudioPolicy.UNAVAILABLE_MESSAGE
+            return
+        }
         val mediaItem = buildMediaItem(url, title)
         val controller = mediaController
         if (controller != null) {

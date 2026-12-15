@@ -15,10 +15,17 @@ internal object AppCheckProviderInstaller {
 
     const val PROVIDER_NAME = "DebugAppCheckProviderFactory"
 
+    fun readDeviceDebugToken(context: Context, firebaseApp: FirebaseApp): String? {
+        val prefsName = "$DEBUG_STORE_PREFIX${firebaseApp.persistenceKey}"
+        val prefs = context.getSharedPreferences(prefsName, Context.MODE_PRIVATE)
+        return prefs.getString(DEBUG_SECRET_KEY, null)?.trim()?.takeIf { it.isNotEmpty() }
+    }
+
     fun install(
         context: Context,
         firebaseApp: FirebaseApp,
         intent: Intent?,
+        onDebugTokenReady: (String?) -> Unit,
         onTokenCheckResult: (tokenObtained: Boolean, errorDetail: String?) -> Unit
     ): Boolean {
         val prefsName = "$DEBUG_STORE_PREFIX${firebaseApp.persistenceKey}"
@@ -32,12 +39,14 @@ internal object AppCheckProviderInstaller {
                 .putString(DEBUG_SECRET_KEY, debugToken)
                 .commit()
             Log.d(TAG, "App Check debug secret configured synchronously from launch Intent.")
+            onDebugTokenReady(debugToken)
         } else {
-            val existingLocalSecret = prefs.getString(DEBUG_SECRET_KEY, null)?.trim()
-            if (!existingLocalSecret.isNullOrEmpty()) {
+            val existingLocalSecret = readDeviceDebugToken(context, firebaseApp)
+            if (existingLocalSecret != null) {
+                onDebugTokenReady(existingLocalSecret)
                 Log.i(
                     TAG,
-                    "App Check local debug token (register in Firebase Console -> App Check -> Apps -> Manage debug tokens): $existingLocalSecret"
+                    "App Check local debug token ready for Console registration: $existingLocalSecret"
                 )
             } else {
                 Log.w(
@@ -51,36 +60,63 @@ internal object AppCheckProviderInstaller {
         appCheck.installAppCheckProviderFactory(DebugAppCheckProviderFactory.getInstance())
         Log.d(TAG, "Installed $PROVIDER_NAME (launchExtraProvided=$launchExtraProvided).")
 
-        // Request an App Check token early (non-blocking) so DebugAppCheckProvider generates/exchanges
-        // its secret immediately and surfaces unregistered-token HTTP 403 diagnostics clearly.
+        fetchOrRefreshDebugToken(
+            context = context,
+            firebaseApp = firebaseApp,
+            suppressLogOnLaunchExtra = launchExtraProvided,
+            onDebugTokenReady = onDebugTokenReady,
+            onTokenCheckResult = onTokenCheckResult
+        )
+
+        return launchExtraProvided
+    }
+
+    fun fetchOrRefreshDebugToken(
+        context: Context,
+        firebaseApp: FirebaseApp,
+        suppressLogOnLaunchExtra: Boolean = false,
+        onDebugTokenReady: (String?) -> Unit,
+        onTokenCheckResult: (tokenObtained: Boolean, errorDetail: String?) -> Unit
+    ) {
+        readDeviceDebugToken(context, firebaseApp)?.let { existing ->
+            onDebugTokenReady(existing)
+        }
+
+        // Request an App Check token so DebugAppCheckProvider executes determineDebugSecret()
+        // and writes the real device UUID into StorageHelper before/regardless of HTTP exchange.
         // Never log the returned App Check JWT token itself.
         runCatching {
+            val appCheck = FirebaseAppCheck.getInstance(firebaseApp)
             appCheck.getAppCheckToken(false)
                 .addOnSuccessListener { result ->
+                    val secret = readDeviceDebugToken(context, firebaseApp)
+                    if (secret != null) {
+                        onDebugTokenReady(secret)
+                    }
                     val hasToken = result.token.isNotBlank()
                     Log.d(TAG, "App Check debug token request succeeded (tokenPresent=$hasToken).")
                     onTokenCheckResult(hasToken, if (hasToken) null else "Empty App Check token returned")
                 }
                 .addOnFailureListener { error ->
-                    val errorMsg = error.message?.take(160) ?: error::class.java.simpleName
-                    Log.w(TAG, "App Check debug token exchange failed: $errorMsg")
-                    if (!launchExtraProvided) {
-                        val generatedSecret = prefs.getString(DEBUG_SECRET_KEY, null)?.trim()
-                        if (!generatedSecret.isNullOrEmpty()) {
+                    val secret = readDeviceDebugToken(context, firebaseApp)
+                    if (secret != null) {
+                        onDebugTokenReady(secret)
+                        if (!suppressLogOnLaunchExtra) {
                             Log.i(
                                 TAG,
-                                "Register this Firebase App Check debug token in Firebase Console -> App Check -> Apps -> Manage debug tokens: $generatedSecret"
+                                "Register this Firebase App Check debug token in Firebase Console -> App Check -> Apps -> Manage debug tokens: $secret"
                             )
                         }
                     }
+                    val errorMsg = error.message?.take(160) ?: error::class.java.simpleName
+                    Log.w(TAG, "App Check debug token exchange failed: $errorMsg")
                     onTokenCheckResult(false, errorMsg)
                 }
         }.onFailure { error ->
+            readDeviceDebugToken(context, firebaseApp)?.let(onDebugTokenReady)
             val errorMsg = error.message?.take(160) ?: error::class.java.simpleName
             Log.w(TAG, "App Check debug token request could not start: $errorMsg")
             onTokenCheckResult(false, errorMsg)
         }
-
-        return launchExtraProvided
     }
 }

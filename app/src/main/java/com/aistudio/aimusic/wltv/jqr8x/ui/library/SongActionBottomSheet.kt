@@ -17,10 +17,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.aistudio.aimusic.wltv.jqr8x.data.ai.MusicAudioPolicy
 import com.aistudio.aimusic.wltv.jqr8x.data.model.Playlist
 import com.aistudio.aimusic.wltv.jqr8x.data.model.Song
 import com.aistudio.aimusic.wltv.jqr8x.data.repository.MusicRepository
-import com.aistudio.aimusic.wltv.jqr8x.ui.home.demoSongs
 import com.aistudio.aimusic.wltv.jqr8x.ui.player.LocalMusicPlayer
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
@@ -145,9 +145,14 @@ fun SongActionBottomSheet(
                 }
                 item {
                     ActionItem(icon = Icons.Default.QueueMusic, label = "Add to Queue") {
-                        playerManager?.addToQueue(song.audioUrl, song.title)
-                        infoDialogTitle = "Added to Queue"
-                        infoDialogMessage = "\"${song.title}\" has been added to your playback queue."
+                        if (MusicAudioPolicy.isPlayableMusicalAudio(song.audioUrl)) {
+                            playerManager?.addToQueue(song.audioUrl, song.title)
+                            infoDialogTitle = "Added to Queue"
+                            infoDialogMessage = "\"${song.title}\" has been added to your playback queue."
+                        } else {
+                            infoDialogTitle = "Audio Unavailable"
+                            infoDialogMessage = MusicAudioPolicy.UNAVAILABLE_MESSAGE
+                        }
                     }
                 }
                 item {
@@ -156,19 +161,13 @@ fun SongActionBottomSheet(
                     }
                 }
                 item {
-                    ActionItem(icon = Icons.Default.Transform, label = "Remix (Demo)") {
-                        infoDialogTitle = "Remix (Demo-Only)"
+                    ActionItem(icon = Icons.Default.Transform, label = "Remix") {
+                        infoDialogTitle = "Remix Unavailable"
                         infoDialogMessage = if (song.allowRemix) {
-                            "AI audio remixing requires an eligible AI audio synthesis backend, which is not enabled on Firebase Spark."
+                            MusicAudioPolicy.UNAVAILABLE_MESSAGE
                         } else {
                             "Remixing is currently disabled by the track owner."
                         }
-                    }
-                }
-                item {
-                    ActionItem(icon = Icons.Default.Mic, label = "Create Voice (Demo)") {
-                        infoDialogTitle = "Create Voice (Demo-Only)"
-                        infoDialogMessage = "Custom AI voice cloning is a demo-only preview and is disabled in Strict Free Demo Mode."
                     }
                 }
                 item {
@@ -219,13 +218,15 @@ fun SongActionBottomSheet(
                     }
                 }
                 item {
-                    ActionItem(icon = Icons.Default.Radio, label = "Start Song Radio (Demo)") {
-                        playerManager?.playSong(song.audioUrl, song.title)
-                        demoSongs.filter { it.title != song.title }.forEach { demo ->
-                            playerManager?.addToQueue(demo.url, demo.title)
+                    ActionItem(icon = Icons.Default.Radio, label = "Play Track") {
+                        if (MusicAudioPolicy.isPlayableMusicalAudio(song.audioUrl)) {
+                            playerManager?.playSong(song.audioUrl, song.title)
+                            infoDialogTitle = "Now Playing"
+                            infoDialogMessage = "Playing \"${song.title}\"."
+                        } else {
+                            infoDialogTitle = "Audio Unavailable"
+                            infoDialogMessage = MusicAudioPolicy.UNAVAILABLE_MESSAGE
                         }
-                        infoDialogTitle = "Song Radio Started (Demo)"
-                        infoDialogMessage = "Playing \"${song.title}\" followed by sample demo tracks in your queue."
                     }
                 }
                 item {

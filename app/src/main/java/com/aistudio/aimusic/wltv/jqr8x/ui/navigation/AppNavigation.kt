@@ -153,6 +153,12 @@ fun AppNavigation(
         }
     }
 
+    val navigateToSettings: () -> Unit = {
+        navController.navigate(Screen.Settings.route) {
+            launchSingleTop = true
+        }
+    }
+
     val handleUseIdea: (CreativeIdea) -> Unit = { idea ->
         val draft = ideaGeneratorViewModel.prepareTransferToStudio(idea)
         val destinationRoute = when (draft.idea.targetStudio) {
@@ -345,6 +351,7 @@ fun AppNavigation(
                             }
                         },
                         onUseLyricsInAudioStudio = handleUseIdea,
+                        onOpenAiSettings = navigateToSettings,
                         repositoryOverride = repository
                     )
                 }
@@ -355,7 +362,8 @@ fun AppNavigation(
                         repositoryOverride = repository,
                         ideaDraftFlow = ideaGeneratorViewModel.studioDraft,
                         onConsumeIdeaDraft = ideaGeneratorViewModel::consumeStudioDraft,
-                        onNavigateToAudioMixer = navigateToAudioMixer
+                        onNavigateToAudioMixer = navigateToAudioMixer,
+                        onOpenAiSettings = navigateToSettings
                     )
                 }
 

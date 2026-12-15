@@ -30,6 +30,7 @@ data class IdeaGeneratorUiState(
     val useDemoMode: Boolean = false,
     val isGenerating: Boolean = false,
     val isLiveAiActive: Boolean = false,
+    val activeProviderName: String = "Groq AI",
     val activeModelLabel: String = FreeSparkModels.DEFAULT_FREE_MODEL,
     val generatedIdeas: List<CreativeIdea> = emptyList(),
     val savedIdeas: List<CreativeIdea> = emptyList(),
@@ -43,7 +44,12 @@ class IdeaGeneratorViewModel(
     private val repository: MusicRepository
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(IdeaGeneratorUiState())
+    private val _uiState = MutableStateFlow(
+        IdeaGeneratorUiState(
+            activeProviderName = repository.activeAiProviderName(),
+            activeModelLabel = repository.activeAiModelName()
+        )
+    )
     val uiState: StateFlow<IdeaGeneratorUiState> = _uiState.asStateFlow()
 
     private val _studioDraft = MutableStateFlow<StudioIdeaDraft?>(null)
@@ -93,7 +99,8 @@ class IdeaGeneratorViewModel(
             it.copy(
                 useDemoMode = useDemo,
                 errorMessage = null,
-                activeModelLabel = if (useDemo) "demo-local-templates" else FreeSparkModels.DEFAULT_FREE_MODEL
+                activeProviderName = if (useDemo) "Demo Mode" else repository.activeAiProviderName(),
+                activeModelLabel = if (useDemo) "demo-local-templates" else repository.activeAiModelName()
             )
         }
     }
@@ -149,6 +156,7 @@ class IdeaGeneratorViewModel(
                         batchSeed = nextSeed,
                         isGenerating = false,
                         isLiveAiActive = !result.isDemo,
+                        activeProviderName = if (result.isDemo) "Demo Mode" else repository.activeAiProviderName(),
                         activeModelLabel = result.modelName,
                         generatedIdeas = result.ideas,
                         feedbackMessage = statusMsg,

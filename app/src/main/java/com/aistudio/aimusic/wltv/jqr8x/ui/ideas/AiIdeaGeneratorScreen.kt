@@ -121,7 +121,7 @@ fun AiIdeaGeneratorScreen(
                             text = if (uiState.useDemoMode) {
                                 "Free Demo Mode • Offline Local Templates"
                             } else {
-                                "Firebase AI Logic • ${uiState.activeModelLabel}"
+                                "${uiState.activeProviderName} • ${uiState.activeModelLabel}"
                             },
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.86f)

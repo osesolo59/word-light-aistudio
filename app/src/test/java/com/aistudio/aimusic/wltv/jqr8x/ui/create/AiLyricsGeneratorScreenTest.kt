@@ -1,6 +1,9 @@
 package com.aistudio.aimusic.wltv.jqr8x.ui.create
 
+import android.app.Application
+import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasTestTag
@@ -15,6 +18,10 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ApplicationProvider
 import com.aistudio.aimusic.wltv.jqr8x.data.ai.AiFailureReason
 import com.aistudio.aimusic.wltv.jqr8x.data.ai.AiGenerationException
+import com.aistudio.aimusic.wltv.jqr8x.util.AppCheckDiagnostics
+import com.aistudio.aimusic.wltv.jqr8x.util.FIREBASE_APPCHECK_CONSOLE_URL
+import com.aistudio.aimusic.wltv.jqr8x.util.configureAppCheck
+import org.robolectric.Shadows.shadowOf
 import com.aistudio.aimusic.wltv.jqr8x.data.ai.AiIdeasResult
 import com.aistudio.aimusic.wltv.jqr8x.data.ai.AiLyricsRequest
 import com.aistudio.aimusic.wltv.jqr8x.data.ai.AiLyricsResult
@@ -483,5 +490,89 @@ class AiLyricsGeneratorScreenTest {
         assertEquals("Morning Praise Revised", savedUpdate?.title)
         assertEquals(2, savedUpdate?.captionCues?.size)
         assertEquals(true, savedUpdate?.lyrics?.contains("God is our light"))
+    }
+
+    @Test
+    fun lyricsGenerator_appCheckHttp403_displaysCopiesAndRegistersDebugToken() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val defaultApp = FirebaseApp.getApps(context).firstOrNull { it.name == FirebaseApp.DEFAULT_APP_NAME }
+            ?: FirebaseApp.initializeApp(
+                context,
+                FirebaseOptions.Builder()
+                    .setApplicationId("1:1035836705469:android:cd043a7cec9572aba505d4")
+                    .setProjectId("gen-lang-client-0518223416")
+                    .setApiKey("fake-api-key")
+                    .build()
+            )
+        val expectedUuid = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"
+        AppCheckDiagnostics.resetForTest()
+        context.getSharedPreferences(
+            "com.google.firebase.appcheck.debug.store.${defaultApp.persistenceKey}",
+            Context.MODE_PRIVATE
+        ).edit().putString("com.google.firebase.appcheck.debug.DEBUG_SECRET", expectedUuid).commit()
+        configureAppCheck(context, null)
+
+        val appCheckErrorGenerator = object : AiTextGenerator {
+            override val modelName: String = "gemini-3.8-flash"
+
+            override suspend fun generateLyrics(request: AiLyricsRequest): AiLyricsResult {
+                throw AiGenerationException(
+                    message = "App Check attestation failed (HTTP 403 • DebugAppCheckProviderFactory).",
+                    reason = AiFailureReason.PERMISSION_OR_APP_CHECK,
+                    httpStatus = 403,
+                    diagnosticCode = "APP_CHECK_ATTESTATION_FAILED"
+                )
+            }
+
+            override suspend fun generateIdeas(
+                category: String?,
+                genre: String?,
+                mood: String?,
+                language: String,
+                batchSeed: Int
+            ): AiIdeasResult = AiIdeasResult(emptyList(), modelName, isDemo = false)
+        }
+
+        val repository = MusicRepository(firestore, auth, appCheckErrorGenerator)
+
+        composeRule.setContent {
+            WordAndLightTheme {
+                AiLyricsGeneratorScreen(
+                    onNavigateBack = {},
+                    repositoryOverride = repository
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("lyrics_gen_topic_input")
+            .performScrollTo()
+            .performTextInput("Roots in Zion")
+        composeRule.onNodeWithTag("lyrics_gen_submit_button")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("lyrics_gen_error_banner").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("debug_app_check_panel").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("debug_app_check_token_field")
+            .performScrollTo()
+            .assertTextContains(expectedUuid, substring = true)
+
+        // Copy Debug Token copies exact UUID to ClipboardManager
+        composeRule.onNodeWithTag("copy_debug_token_button").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        assertEquals(expectedUuid, clipboard.primaryClip?.getItemAt(0)?.text?.toString())
+        composeRule.onNodeWithTag("debug_app_check_feedback").performScrollTo().assertIsDisplayed()
+
+        // Register Token opens exact Firebase Console App Check URL
+        composeRule.onNodeWithTag("register_debug_token_button").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val startedIntent = shadowOf(ApplicationProvider.getApplicationContext<Application>()).nextStartedActivity
+        assertNotNull(startedIntent)
+        assertEquals(Intent.ACTION_VIEW, startedIntent.action)
+        assertEquals(FIREBASE_APPCHECK_CONSOLE_URL, startedIntent.dataString)
+
+        AppCheckDiagnostics.resetForTest()
     }
 }

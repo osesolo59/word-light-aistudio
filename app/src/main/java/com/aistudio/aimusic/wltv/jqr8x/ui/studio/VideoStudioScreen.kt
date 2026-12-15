@@ -382,7 +382,7 @@ fun VideoStudioScreen(
             selectedAudioLabel = selectedAudioLabel,
             selectedAudioUri = selectedAudioUri,
             librarySongs = librarySongs,
-            presetLabels = listOf("Praise High (Gospel)", "Deep Worship (Ballad)"),
+            presetLabels = listOf("C Major Worship Pad (WAV)", "G Major Praise Pad (WAV)"),
             allowNoAudio = true,
             onSelectPreset = { label, uri ->
                 selectedAudioLabel = label
@@ -679,7 +679,7 @@ private fun DemoNotice() {
             Icon(Icons.Default.Info, contentDescription = null, tint = MaterialTheme.colorScheme.onTertiaryContainer)
             Spacer(modifier = Modifier.width(12.dp))
             Text(
-                text = "Personal photo MP4 slideshows render locally on your device via Media3 Transformer. Cloud template generation remains in Free Demo Mode.",
+                text = "Personal photo MP4 slideshows render locally on your device via Media3 Transformer using your uploaded audio, Gospel Mixer exports, or built-in instrumental worship pads.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onTertiaryContainer
             )

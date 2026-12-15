@@ -697,7 +697,7 @@ class FirebaseAiLyricsAndFallbackTest {
             appCheckStatus = readyDebugStatus.copy(tokenObtained = false, lastTokenError = "403 App attestation failed")
         )
         assertEquals("APP_CHECK_ATTESTATION_FAILED", attestationFailed.diagnosticCode)
-        assertTrue(attestationFailed.message!!.contains("Logcat (tag: AppCheckInit)"))
+        assertTrue(attestationFailed.message!!.contains("Register Token"))
         assertEquals(
             "App Check Attestation Failed",
             lyricsErrorHeadline(attestationFailed.reason, attestationFailed.diagnosticCode)

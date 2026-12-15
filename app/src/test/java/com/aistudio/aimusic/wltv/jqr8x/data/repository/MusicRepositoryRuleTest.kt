@@ -1,6 +1,11 @@
 package com.aistudio.aimusic.wltv.jqr8x.data.repository
 
 import com.aistudio.aimusic.wltv.jqr8x.base.FirestoreEmulatorTestBase
+import com.aistudio.aimusic.wltv.jqr8x.data.ai.AiMusicGenerator
+import com.aistudio.aimusic.wltv.jqr8x.data.ai.MusicAudioPolicy
+import com.aistudio.aimusic.wltv.jqr8x.data.ai.MusicGenerationRequest
+import com.aistudio.aimusic.wltv.jqr8x.data.ai.MusicGenerationResult
+import com.aistudio.aimusic.wltv.jqr8x.data.ai.MusicGenerationUnavailableException
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.catch
@@ -17,22 +22,50 @@ import java.util.UUID
 
 class MusicRepositoryRuleTest : FirestoreEmulatorTestBase() {
 
+    private val testMusicalEngine = object : AiMusicGenerator {
+        override val isAvailable: Boolean = true
+        override val engineName: String = "TestMusicalEngine"
+        override suspend fun generateMusic(request: MusicGenerationRequest): MusicGenerationResult {
+            return MusicGenerationResult(
+                audioUrl = "https://example.com/music/light_of_dawn.mp3",
+                hasSungVocals = true,
+                hasInstrumentalAccompaniment = true,
+                engineName = engineName
+            )
+        }
+    }
+
     @Test
     fun ensureUserProfileExists_andDemoSongLifecycle_succeedsForAuthenticatedOwner() = runBlocking {
         val uid = signInTestUser("alice_${UUID.randomUUID()}@test.com")
-        val repository = MusicRepository(firestore, auth)
+        val defaultRepository = MusicRepository(firestore, auth)
+        val repository = MusicRepository(firestore, auth, aiMusicGenerator = testMusicalEngine)
 
         withTimeout(DEFAULT_TIMEOUT_MS) {
-            repository.ensureUserProfileExists()
-            val profile = repository.getUserProfile().first { it != null }
+            defaultRepository.ensureUserProfileExists()
+            val profile = defaultRepository.getUserProfile().first { it != null }
             assertEquals(5, profile?.credits)
+
+            try {
+                defaultRepository.generateMusicViaBackend(
+                    title = "Unavailable Track",
+                    prompt = "Warm gospel praise",
+                    lyrics = "Shine your light",
+                    genre = "Gospel",
+                    modelId = "default",
+                    taskId = "task_unavail_${UUID.randomUUID()}"
+                )
+                fail("Expected MusicGenerationUnavailableException when no singing/music engine is configured")
+            } catch (e: MusicGenerationUnavailableException) {
+                assertEquals(MusicAudioPolicy.UNAVAILABLE_MESSAGE, e.message)
+            }
 
             val song = repository.generateMusicViaBackend(
                 title = "Light of Dawn",
                 prompt = "Warm gospel praise",
                 lyrics = "Shine your light",
                 genre = "Gospel",
-                modelId = "demo",
+                modelId = "musical-engine",
                 taskId = "task_${UUID.randomUUID()}"
             )
             assertTrue(song.isDemo)

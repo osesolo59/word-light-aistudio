@@ -64,6 +64,25 @@ class AppCheckHelperTest {
             "test-debug-token-uuid-1234",
             prefs.getString("com.google.firebase.appcheck.debug.DEBUG_SECRET", null)
         )
+        assertEquals("test-debug-token-uuid-1234", getDeviceDebugToken(context))
+        assertEquals("test-debug-token-uuid-1234", AppCheckDiagnostics.debugTokenFlow.value)
+        assertEquals(
+            "https://console.firebase.google.com/project/gen-lang-client-0518223416/appcheck",
+            FIREBASE_APPCHECK_CONSOLE_URL
+        )
+    }
+
+    @Test
+    fun getDeviceDebugToken_returnsNullWhenNoSecretStored_neverFabricatesUuid() {
+        val prefs = context.getSharedPreferences(
+            "com.google.firebase.appcheck.debug.store.${firebaseApp.persistenceKey}",
+            Context.MODE_PRIVATE
+        )
+        prefs.edit().clear().commit()
+        AppCheckDiagnostics.resetForTest()
+
+        assertEquals(null, getDeviceDebugToken(context))
+        assertEquals(null, AppCheckDiagnostics.debugTokenFlow.value)
     }
 
     @Test

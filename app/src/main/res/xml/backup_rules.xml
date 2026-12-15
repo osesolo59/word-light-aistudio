@@ -7,4 +7,5 @@
 -->
 <full-backup-content>
     <exclude domain="sharedpref" path="wltv_encrypted_social_sessions.xml" />
+    <exclude domain="sharedpref" path="wltv_encrypted_ai_provider.xml" />
 </full-backup-content>

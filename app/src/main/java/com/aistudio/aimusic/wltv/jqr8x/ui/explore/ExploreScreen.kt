@@ -18,6 +18,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.aistudio.aimusic.wltv.jqr8x.data.ai.MusicAudioPolicy
 import com.aistudio.aimusic.wltv.jqr8x.data.model.Song
 import com.aistudio.aimusic.wltv.jqr8x.data.repository.MusicRepository
 import com.aistudio.aimusic.wltv.jqr8x.ui.player.LocalMusicPlayer
@@ -35,6 +36,7 @@ fun ExploreScreen(
     var isLoading by remember { mutableStateOf(true) }
 
     var songForActionsId by remember { mutableStateOf<String?>(null) }
+    var unavailableAudioSong by remember { mutableStateOf<Song?>(null) }
 
     LaunchedEffect(repository) {
         repository.getTrendingSongs().collectLatest {
@@ -96,11 +98,25 @@ fun ExploreScreen(
                 items(songs, key = { it.id }) { song ->
                     ExploreSongCard(
                         song = song,
-                        onMoreClick = { songForActionsId = song.id }
+                        onMoreClick = { songForActionsId = song.id },
+                        onUnavailableClick = { unavailableAudioSong = song }
                     )
                 }
             }
         }
+    }
+
+    if (unavailableAudioSong != null) {
+        AlertDialog(
+            onDismissRequest = { unavailableAudioSong = null },
+            title = { Text("Audio Unavailable") },
+            text = { Text(MusicAudioPolicy.UNAVAILABLE_MESSAGE) },
+            confirmButton = {
+                TextButton(onClick = { unavailableAudioSong = null }) {
+                    Text("OK")
+                }
+            }
+        )
     }
 
     if (songForActions != null) {
@@ -115,13 +131,22 @@ fun ExploreScreen(
 }
 
 @Composable
-fun ExploreSongCard(song: Song, onMoreClick: () -> Unit) {
+fun ExploreSongCard(
+    song: Song,
+    onMoreClick: () -> Unit,
+    onUnavailableClick: () -> Unit = {}
+) {
     val player = LocalMusicPlayer.current
+    val hasPlayableAudio = MusicAudioPolicy.isPlayableMusicalAudio(song.audioUrl)
     Card(
         modifier = Modifier
             .fillMaxWidth()
             .clickable {
-                player?.playSong(song.audioUrl, song.title)
+                if (hasPlayableAudio) {
+                    player?.playSong(song.audioUrl, song.title)
+                } else {
+                    onUnavailableClick()
+                }
             },
         shape = MaterialTheme.shapes.medium
     ) {
@@ -150,14 +175,14 @@ fun ExploreSongCard(song: Song, onMoreClick: () -> Unit) {
             }
             Column(modifier = Modifier.padding(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (song.isDemo) {
+                    if (!hasPlayableAudio) {
                         Surface(
                             color = MaterialTheme.colorScheme.tertiaryContainer,
                             shape = MaterialTheme.shapes.extraSmall,
                             modifier = Modifier.padding(end = 6.dp)
                         ) {
                             Text(
-                                "DEMO",
+                                "LYRICS ONLY",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onTertiaryContainer,
                                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)

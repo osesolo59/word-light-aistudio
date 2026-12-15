@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.aistudio.aimusic.wltv.jqr8x.R
+import com.aistudio.aimusic.wltv.jqr8x.data.media.AudioFileShareHelper
 import com.aistudio.aimusic.wltv.jqr8x.data.model.CreativeIdea
 import com.aistudio.aimusic.wltv.jqr8x.data.model.UserProfile
 import com.aistudio.aimusic.wltv.jqr8x.data.repository.MusicRepository
@@ -99,11 +100,11 @@ fun HomeScreen(
             .testTag("home_lazy_column"),
         contentPadding = PaddingValues(16.dp)
     ) {
-        // Free Demo Mode Banner
+        // Free Plan Status Banner
         if (MusicRepository.IS_DEMO_MODE) {
             item {
                 Surface(
-                    color = MaterialTheme.colorScheme.errorContainer,
+                    color = MaterialTheme.colorScheme.tertiaryContainer,
                     shape = RoundedCornerShape(8.dp),
                     modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp)
                 ) {
@@ -113,16 +114,16 @@ fun HomeScreen(
                         horizontalArrangement = Arrangement.Center
                     ) {
                         Text(
-                            text = "FREE DEMO MODE",
+                            text = "GROQ LYRICS ACTIVE",
                             style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            color = MaterialTheme.colorScheme.onTertiaryContainer,
                             fontWeight = FontWeight.ExtraBold
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "(AI Backend Disabled)",
+                            text = "(Singing AI Unavailable)",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onErrorContainer
+                            color = MaterialTheme.colorScheme.onTertiaryContainer
                         )
                     }
                 }
@@ -268,15 +269,8 @@ fun HomeScreen(
         item { Spacer(modifier = Modifier.height(24.dp)) }
         
         item {
-            SectionHeader(title = "Featured Gospel")
-            SongRow(songs = demoSongs.filter { it.genre == "Gospel" })
-        }
-        
-        item { Spacer(modifier = Modifier.height(24.dp)) }
-        
-        item {
-            SectionHeader(title = "Trending Now")
-            SongRow(songs = demoSongs)
+            SectionHeader(title = "Instrumental Worship Pads")
+            InstrumentalPreviewRow(previews = instrumentalPadPreviews)
         }
 
         item { Spacer(modifier = Modifier.height(24.dp)) }
@@ -736,58 +730,67 @@ fun SectionHeader(title: String) {
 }
 
 @Composable
-fun SongRow(songs: List<DemoSong>) {
+fun InstrumentalPreviewRow(previews: List<InstrumentalPadPreview>) {
     LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        items(songs) { song ->
-            SongCard(song)
+        items(previews) { preview ->
+            InstrumentalPreviewCard(preview)
         }
     }
 }
 
 @Composable
-fun SongCard(song: DemoSong) {
+fun InstrumentalPreviewCard(preview: InstrumentalPadPreview) {
+    val context = LocalContext.current
     val player = LocalMusicPlayer.current
     Column(
         modifier = Modifier
-            .width(140.dp)
+            .width(150.dp)
             .clickable {
-                player?.playSong(song.url, song.title)
+                val file = AudioFileShareHelper.createBuiltInWarmPadSampleWav(
+                    context = context,
+                    sampleTitle = preview.title,
+                    baseFreqHz = preview.baseFreqHz
+                )
+                player?.playSong(android.net.Uri.fromFile(file).toString(), preview.title)
             }
     ) {
         Box(
             modifier = Modifier
-                .size(140.dp)
+                .size(150.dp)
                 .clip(RoundedCornerShape(12.dp))
                 .background(MaterialTheme.colorScheme.surfaceVariant)
         ) {
             Icon(
                 Icons.Default.PlayArrow,
-                contentDescription = null,
+                contentDescription = "Play ${preview.title}",
                 modifier = Modifier.size(48.dp).align(Alignment.Center),
                 tint = MaterialTheme.colorScheme.primary
             )
             Surface(
-                color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.9f),
+                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.9f),
                 shape = RoundedCornerShape(4.dp),
                 modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)
             ) {
                 Text(
-                    "DEMO",
+                    "PAD WAV",
                     style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
                     modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
                 )
             }
         }
         Spacer(modifier = Modifier.height(8.dp))
-        Text(text = song.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, maxLines = 1)
-        Text(text = song.genre, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+        Text(text = preview.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, maxLines = 1)
+        Text(text = preview.genre, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
     }
 }
 
-data class DemoSong(val title: String, val genre: String, val url: String)
-val demoSongs = listOf(
-    DemoSong("Praise High", "Gospel", "https://storage.googleapis.com/exoplayer-test-media-0/play.mp3"),
-    DemoSong("Deep Worship", "Worship", "https://storage.googleapis.com/exoplayer-test-media-0/babylon.mp3"),
-    DemoSong("African Beats", "Afrobeat", "https://storage.googleapis.com/exoplayer-test-media-0/Jazz_In_Paris.mp3"),
-    DemoSong("Peaceful Soul", "R&B", "https://storage.googleapis.com/exoplayer-test-media-1/mp3/dizzy.mp3")
+data class InstrumentalPadPreview(val title: String, val genre: String, val baseFreqHz: Double)
+
+val instrumentalPadPreviews = listOf(
+    InstrumentalPadPreview("C Major Worship Pad", "Instrumental Worship", 261.63),
+    InstrumentalPadPreview("G Major Praise Pad", "Gospel", 392.00),
+    InstrumentalPadPreview("D Minor Reverent Pad", "Worship", 293.66),
+    InstrumentalPadPreview("F Major Choir Pad", "Highlife Gospel", 349.23)
 )
+

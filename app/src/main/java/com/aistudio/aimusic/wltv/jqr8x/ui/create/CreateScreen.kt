@@ -33,7 +33,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.aistudio.aimusic.wltv.jqr8x.data.ai.AiLyricsRequest
-import com.aistudio.aimusic.wltv.jqr8x.data.ai.FreeSparkModels
+import com.aistudio.aimusic.wltv.jqr8x.data.ai.GroqApiKeyStore
+import com.aistudio.aimusic.wltv.jqr8x.data.ai.GroqModels
 import com.aistudio.aimusic.wltv.jqr8x.data.bilingual.BilingualGospelHelper
 import com.aistudio.aimusic.wltv.jqr8x.data.model.Lyric
 import com.aistudio.aimusic.wltv.jqr8x.data.model.Song
@@ -45,7 +46,21 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 
 private val STANDARD_GENRES = listOf(
-    "Gospel", "Worship", "Praise", "Reggae", "Highlife", "Hip-hop", "Afrobeat", "Contemporary", "Other"
+    "Gospel",
+    "Worship",
+    "African Gospel",
+    "Ghanaian Highlife Gospel",
+    "Highlife Gospel",
+    "Reggae Gospel",
+    "Afro Gospel",
+    "Instrumental Worship",
+    "Praise",
+    "Reggae",
+    "Highlife",
+    "Hip-hop",
+    "Afrobeat",
+    "Contemporary",
+    "Other"
 )
 private val SUPPORTED_LANGUAGES = BilingualGospelHelper.SUPPORTED_LANGUAGES
 private val MOOD_OPTIONS = listOf("Uplifting", "Joyful", "Reverent", "Peaceful", "Soulful", "Energetic")
@@ -99,7 +114,8 @@ fun CreateScreen(
     ideaDraft: StudioIdeaDraft? = null,
     ideaDraftFlow: StateFlow<StudioIdeaDraft?>? = null,
     onConsumeIdeaDraft: (String) -> Unit = {},
-    onNavigateToAudioMixer: () -> Unit = {}
+    onNavigateToAudioMixer: () -> Unit = {},
+    onOpenAiSettings: () -> Unit = {}
 ) {
     val fallbackFlow = remember(ideaDraft) { MutableStateFlow(ideaDraft) }
     val observedDraft by (ideaDraftFlow ?: fallbackFlow).collectAsStateWithLifecycle()
@@ -111,6 +127,13 @@ fun CreateScreen(
     val tabs = listOf("Simple", "Custom")
     val context = LocalContext.current
     val repository = remember(repositoryOverride) { repositoryOverride ?: MusicRepository(context) }
+    val groqConfig by remember(context) { GroqApiKeyStore.getInstance(context).configFlow }.collectAsState()
+    val activeProviderName = repository.activeAiProviderName()
+    val activeModelName = if (repositoryOverride == null) {
+        groqConfig.selectedModel
+    } else {
+        repository.activeAiModelName()
+    }
 
     val simpleFormState = remember { SimpleModeFormState() }
     val customFormState = remember { CustomModeFormState() }
@@ -262,6 +285,9 @@ fun CreateScreen(
                     savedSongs = savedSongs,
                     savedLyrics = savedLyrics,
                     formState = customFormState,
+                    activeProviderName = activeProviderName,
+                    activeModelName = activeModelName,
+                    onOpenAiSettings = onOpenAiSettings,
                     onResetLyricsState = { lyricsViewModel.reset() },
                     onGenerateLyrics = { topic, genre, mood, language ->
                         lyricsViewModel.generateLyrics(topic, genre, mood, language)
@@ -320,7 +346,7 @@ fun CreateScreen(
                         CircularProgressIndicator()
                         Spacer(modifier = Modifier.height(16.dp))
                         Text(
-                            if (MusicRepository.IS_DEMO_MODE) "Saving Demo Track..." else "Composing your masterpiece...",
+                            "Generating singing & instrumental music...",
                             fontWeight = FontWeight.Bold
                         )
                     }
@@ -331,7 +357,7 @@ fun CreateScreen(
                 val song = (musicState as MusicUiState.Success).song
                 AlertDialog(
                     onDismissRequest = { musicViewModel.resetState() },
-                    title = { Text(if (song.isDemo) "Demo Song Saved!" else "Song Created!") },
+                    title = { Text("Song Created!") },
                     text = {
                         Text(
                             "\"${song.title}\" (${song.genre}, ${song.language}) has been saved to My Projects."
@@ -354,19 +380,77 @@ fun CreateScreen(
             }
 
             if (musicState is MusicUiState.Error) {
-                val message = (musicState as MusicUiState.Error).message
-                Snackbar(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(16.dp),
-                    action = {
-                        TextButton(onClick = { musicViewModel.resetState() }) {
-                            Text("Dismiss")
+                val errorState = musicState as MusicUiState.Error
+                AlertDialog(
+                    onDismissRequest = { musicViewModel.resetState() },
+                    modifier = Modifier.testTag("music_generation_error_dialog"),
+                    title = {
+                        Text(
+                            if (errorState.isUnavailable) "Music Generation Unavailable" else "Music Generation Failed",
+                            fontWeight = FontWeight.Bold
+                        )
+                    },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(errorState.message)
+                            if (selectedTab == 1 && customFormState.lyrics.isNotBlank()) {
+                                Text(
+                                    text = "Your lyrics remain safe in the editor. You can save them to My Projects or mix real audio tracks in Gospel Mixer.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (selectedTab == 1 && customFormState.lyrics.isNotBlank()) {
+                                OutlinedButton(
+                                    onClick = {
+                                        val effectiveTitle = customFormState.title.trim()
+                                            .ifBlank { customFormState.topic.trim().ifBlank { "Untitled Lyrics" } }
+                                        val customGenre = if (customFormState.genreSelection == "Other" && customFormState.customGenre.isNotBlank()) {
+                                            customFormState.customGenre.trim()
+                                        } else {
+                                            customFormState.genreSelection
+                                        }
+                                        lyricsViewModel.saveLyrics(
+                                            title = effectiveTitle,
+                                            lyrics = customFormState.lyrics,
+                                            topic = customFormState.topic,
+                                            genre = customGenre,
+                                            mood = customFormState.mood,
+                                            language = customFormState.language,
+                                            scriptureReference = customFormState.scriptureReference,
+                                            userInstructions = customFormState.userInstructions,
+                                            generationSource = customFormState.generationSource
+                                        )
+                                        musicViewModel.resetState()
+                                    },
+                                    modifier = Modifier.testTag("music_error_save_lyrics_button")
+                                ) {
+                                    Text("Save Lyrics")
+                                }
+                            }
+                            Button(
+                                onClick = {
+                                    musicViewModel.resetState()
+                                    onNavigateToAudioMixer()
+                                }
+                            ) {
+                                Text("Open Mixer")
+                            }
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(
+                            onClick = { musicViewModel.resetState() },
+                            modifier = Modifier.testTag("music_error_dismiss_button")
+                        ) {
+                            Text("Close")
                         }
                     }
-                ) {
-                    Text(message)
-                }
+                )
             }
         }
     }
@@ -538,7 +622,7 @@ fun SimpleModeScreen(
             enabled = formState.description.isNotBlank() && formState.title.isNotBlank() && resolvedGenre.isNotBlank()
         ) {
             Text(
-                if (MusicRepository.IS_DEMO_MODE) "Compose Demo Track" else "Create Song",
+                "Generate Song",
                 fontWeight = FontWeight.Bold
             )
         }
@@ -569,7 +653,9 @@ fun SimpleModeScreen(
 }
 
 @Composable
-fun DemoNotice() {
+fun DemoNotice(
+    message: String = "Groq AI writes Gospel lyrics, titles, and themes only (never talking voices). Singing & instrumental AI music generation is currently unavailable; use Gospel Mixer to master real audio tracks."
+) {
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
         shape = RoundedCornerShape(12.dp)
@@ -585,7 +671,7 @@ fun DemoNotice() {
             )
             Spacer(modifier = Modifier.width(12.dp))
             Text(
-                text = "Audio track preview uses a sample track in this studio. Real Gemini AI songwriting is active in the Songwriter studio; your lyrics, titles, and music styles are saved to your account.",
+                text = message,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onTertiaryContainer
             )
@@ -601,6 +687,9 @@ fun CustomModeScreen(
     formState: CustomModeFormState = remember { CustomModeFormState() },
     prefillDraft: StudioIdeaDraft? = null,
     onPrefillConsumed: () -> Unit = {},
+    activeProviderName: String = "Groq AI",
+    activeModelName: String = GroqModels.DEFAULT_MODEL,
+    onOpenAiSettings: () -> Unit = {},
     onResetLyricsState: () -> Unit,
     onGenerateLyrics: (topic: String, genre: String, mood: String, language: String) -> Unit,
     onGenerateAiLyrics: ((request: AiLyricsRequest) -> Unit)? = null,
@@ -701,7 +790,8 @@ fun CustomModeScreen(
                     formState.title = formState.topic.trim().take(60)
                 }
                 formState.generationSource = "AI_GEMINI"
-                formState.lyricsModelLabel = "Gemini • ${lyricsState.modelName}"
+                val shortProv = if (lyricsState.modelName.contains("gemini", ignoreCase = true)) "Gemini" else "Groq"
+                formState.lyricsModelLabel = "$shortProv • ${lyricsState.modelName}"
             }
             else -> Unit
         }
@@ -738,7 +828,7 @@ fun CustomModeScreen(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "Songwriter AI: Gemini (${FreeSparkModels.DEFAULT_FREE_MODEL})",
+                            text = "Songwriter AI: $activeProviderName ($activeModelName)",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold
                         )
@@ -749,7 +839,7 @@ fun CustomModeScreen(
                         modifier = Modifier.testTag("lyrics_mode_toggle")
                     ) {
                         Text(
-                            text = "GEMINI AI",
+                            text = if (activeProviderName.contains("gemini", ignoreCase = true)) "GEMINI AI" else "GROQ AI",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onPrimary,
@@ -758,7 +848,7 @@ fun CustomModeScreen(
                     }
                 }
                 Text(
-                    text = "Original lyrics powered by Gemini via Firebase AI Logic. Audio synthesis preview remains a local sample track.",
+                    text = "Original Gospel lyrics, titles & themes powered by $activeProviderName (lyrics only, not singing). Configure your API key in Settings -> AI Provider.",
                     style = MaterialTheme.typography.bodySmall
                 )
             }
@@ -1020,27 +1110,45 @@ fun CustomModeScreen(
                         color = MaterialTheme.colorScheme.onErrorContainer,
                         style = MaterialTheme.typography.bodySmall
                     )
-                    Button(
-                        onClick = {
-                            val req = currentLyricsRequest()
-                            if (onGenerateAiLyrics != null) {
-                                onGenerateAiLyrics(req)
-                            } else {
-                                onGenerateLyrics(
-                                    formState.topic.ifBlank { formState.title },
-                                    resolvedGenre,
-                                    formState.mood,
-                                    formState.language
-                                )
-                            }
-                        },
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .testTag("lyrics_retry_button")
+                    if (isAppCheckHttp403Error(lyricsState.reason, lyricsState.diagnosticCode, lyricsState.message)) {
+                        DebugAppCheckErrorPanel()
+                    }
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Retry")
+                        Button(
+                            onClick = {
+                                val req = currentLyricsRequest()
+                                if (onGenerateAiLyrics != null) {
+                                    onGenerateAiLyrics(req)
+                                } else {
+                                    onGenerateLyrics(
+                                        formState.topic.ifBlank { formState.title },
+                                        resolvedGenre,
+                                        formState.mood,
+                                        formState.language
+                                    )
+                                }
+                            },
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("lyrics_retry_button")
+                        ) {
+                            Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Retry")
+                        }
+                        if (isGroqKeyActionableError(lyricsState.diagnosticCode)) {
+                            OutlinedButton(
+                                onClick = onOpenAiSettings,
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("create_lyrics_open_settings_button")
+                            ) {
+                                Text("Open AI Settings")
+                            }
+                        }
                     }
                 }
             }
@@ -1177,7 +1285,7 @@ fun CustomModeScreen(
             enabled = formState.lyrics.isNotBlank() && formState.title.isNotBlank() && resolvedGenre.isNotBlank()
         ) {
             Text(
-                if (MusicRepository.IS_DEMO_MODE) "Compose Demo Track" else "Generate Music",
+                "Generate Music",
                 fontWeight = FontWeight.Bold
             )
         }
@@ -1353,7 +1461,7 @@ fun GenreSelector(
                 FilterChip(
                     selected = selected == g,
                     onClick = { onSelected(g) },
-                    modifier = Modifier.testTag("genre_chip_${g.lowercase().replace("-", "_")}"),
+                    modifier = Modifier.testTag("genre_chip_${g.lowercase().replace("-", "_").replace(" ", "_")}"),
                     label = { Text(g) }
                 )
             }

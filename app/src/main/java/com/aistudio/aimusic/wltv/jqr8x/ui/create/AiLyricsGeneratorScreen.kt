@@ -66,6 +66,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -74,18 +75,24 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.aistudio.aimusic.wltv.jqr8x.data.ai.AiLyricsRequest
-import com.aistudio.aimusic.wltv.jqr8x.data.ai.FreeSparkModels
+import com.aistudio.aimusic.wltv.jqr8x.data.ai.GroqApiKeyStore
 import com.aistudio.aimusic.wltv.jqr8x.data.bilingual.BilingualGospelHelper
 import com.aistudio.aimusic.wltv.jqr8x.data.model.CreativeIdea
 import com.aistudio.aimusic.wltv.jqr8x.data.model.TimedBilingualCue
 import com.aistudio.aimusic.wltv.jqr8x.data.repository.MusicRepository
 
 private val LYRICS_GENRE_CHIPS = listOf(
+    "Gospel",
+    "Worship",
+    "Highlife Gospel",
+    "Ghanaian Highlife Gospel",
+    "Reggae Gospel",
+    "Afro Gospel",
+    "Instrumental Worship",
     "Gospel Worship",
     "African Gospel",
     "African Gospel Worship",
     "Ghanaian Gospel",
-    "Reggae Gospel",
     "Contemporary Worship",
     "Afro-Gospel",
     "Gospel Highlife",
@@ -121,11 +128,19 @@ data class DisplayedLyricsResult(
 fun AiLyricsGeneratorScreen(
     onNavigateBack: () -> Unit,
     onUseLyricsInAudioStudio: (CreativeIdea) -> Unit = {},
+    onOpenAiSettings: () -> Unit = {},
     repositoryOverride: MusicRepository? = null,
     lyricsViewModelOverride: LyricsViewModel? = null
 ) {
     val context = LocalContext.current
     val repository = remember(repositoryOverride) { repositoryOverride ?: MusicRepository(context) }
+    val groqConfig by remember(context) { GroqApiKeyStore.getInstance(context).configFlow }.collectAsState()
+    val activeProviderName = repository.activeAiProviderName()
+    val activeModelName = if (repositoryOverride == null) {
+        groqConfig.selectedModel
+    } else {
+        repository.activeAiModelName()
+    }
     val lyricsViewModel: LyricsViewModel = lyricsViewModelOverride ?: viewModel(
         factory = object : androidx.lifecycle.ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
@@ -267,7 +282,7 @@ fun AiLyricsGeneratorScreen(
                             modifier = Modifier.testTag("lyrics_screen_header")
                         )
                         Text(
-                            text = "Gemini AI • ${FreeSparkModels.DEFAULT_FREE_MODEL}",
+                            text = "$activeProviderName • $activeModelName",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.88f)
                         )
@@ -278,10 +293,11 @@ fun AiLyricsGeneratorScreen(
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier
                         .padding(end = 8.dp)
+                        .semantics(mergeDescendants = true) {}
                         .testTag("lyrics_screen_mode_pill")
                 ) {
                     Text(
-                        text = "GEMINI AI",
+                        text = if (activeProviderName.contains("gemini", ignoreCase = true)) "GEMINI AI" else "GROQ AI",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.ExtraBold,
                         color = MaterialTheme.colorScheme.onSecondary,
@@ -524,7 +540,7 @@ fun AiLyricsGeneratorScreen(
                             )
                             Spacer(modifier = Modifier.width(10.dp))
                             Text(
-                                text = "Generating with Gemini...",
+                                text = "Generating with $activeProviderName...",
                                 fontWeight = FontWeight.Bold
                             )
                         } else {
@@ -563,12 +579,17 @@ fun AiLyricsGeneratorScreen(
                         color = MaterialTheme.colorScheme.primary
                     )
                     if (displayedResult != null) {
+                        val badgeProvider = if (displayedResult!!.modelName.contains("gemini", ignoreCase = true)) {
+                            "Gemini"
+                        } else {
+                            "Groq"
+                        }
                         Surface(
                             color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.25f),
                             shape = RoundedCornerShape(20.dp)
                         ) {
                             Text(
-                                text = "Gemini • ${displayedResult!!.modelName}",
+                                text = "$badgeProvider • ${displayedResult!!.modelName}",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface,
@@ -580,7 +601,7 @@ fun AiLyricsGeneratorScreen(
                     }
                 }
 
-                // Error Banner (honest error + Retry only)
+                // Error Banner (honest error + Retry / Open AI Settings)
                 val errorState = uiState as? LyricsUiState.Error
                 if (errorState != null) {
                     Card(
@@ -607,18 +628,36 @@ fun AiLyricsGeneratorScreen(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onErrorContainer
                             )
-                            Button(
-                                onClick = {
-                                    isSavingRequest = false
-                                    lyricsViewModel.generateLyrics(buildRequest())
-                                },
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .testTag("lyrics_gen_retry_button")
+                            if (isAppCheckHttp403Error(errorState.reason, errorState.diagnosticCode, errorState.message)) {
+                                DebugAppCheckErrorPanel()
+                            }
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Retry")
+                                Button(
+                                    onClick = {
+                                        isSavingRequest = false
+                                        lyricsViewModel.generateLyrics(buildRequest())
+                                    },
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("lyrics_gen_retry_button")
+                                ) {
+                                    Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Retry")
+                                }
+                                if (isGroqKeyActionableError(errorState.diagnosticCode)) {
+                                    OutlinedButton(
+                                        onClick = onOpenAiSettings,
+                                        modifier = Modifier
+                                            .minimumInteractiveComponentSize()
+                                            .testTag("lyrics_gen_open_settings_button")
+                                    ) {
+                                        Text("Open AI Settings")
+                                    }
+                                }
                             }
                         }
                     }
@@ -1082,7 +1121,7 @@ fun AiLyricsGeneratorScreen(
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "Enter a song title or theme, choose a single genre, language, and mood above, then tap Generate Song to create original lyrics with Gemini.",
+                                text = "Enter a song title or theme, choose a single genre, language, and mood above, then tap Generate Song to write original Gospel lyrics and structure with $activeProviderName (text lyrics only).",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

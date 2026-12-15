@@ -6,8 +6,10 @@
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="sharedpref" path="wltv_encrypted_social_sessions.xml" />
+        <exclude domain="sharedpref" path="wltv_encrypted_ai_provider.xml" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="wltv_encrypted_social_sessions.xml" />
+        <exclude domain="sharedpref" path="wltv_encrypted_ai_provider.xml" />
     </device-transfer>
 </data-extraction-rules>

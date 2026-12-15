@@ -1,6 +1,9 @@
 package com.aistudio.aimusic.wltv.jqr8x.ui.create
 
 import com.aistudio.aimusic.wltv.jqr8x.base.FirestoreEmulatorTestBase
+import com.aistudio.aimusic.wltv.jqr8x.data.ai.AiMusicGenerator
+import com.aistudio.aimusic.wltv.jqr8x.data.ai.MusicGenerationRequest
+import com.aistudio.aimusic.wltv.jqr8x.data.ai.MusicGenerationResult
 import com.aistudio.aimusic.wltv.jqr8x.data.repository.MusicRepository
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.flow.first
@@ -20,7 +23,19 @@ class LyricsAndStyleRuleTest : FirestoreEmulatorTestBase() {
     fun repository_saveReuseLyricsAndAllGenresWithStyles_succeeds() {
         runBlocking {
             signInTestUser("lyric_tester_${UUID.randomUUID()}@test.com")
-            val repository = MusicRepository(firestore, auth)
+            val testMusicalEngine = object : AiMusicGenerator {
+                override val isAvailable: Boolean = true
+                override val engineName: String = "TestMusicalEngine"
+                override suspend fun generateMusic(request: MusicGenerationRequest): MusicGenerationResult {
+                    return MusicGenerationResult(
+                        audioUrl = "https://example.com/music/kingdom_anthem.mp3",
+                        hasSungVocals = true,
+                        hasInstrumentalAccompaniment = true,
+                        engineName = engineName
+                    )
+                }
+            }
+            val repository = MusicRepository(firestore, auth, aiMusicGenerator = testMusicalEngine)
 
             withTimeout(DEFAULT_TIMEOUT_MS) {
                 // Verify Twi & English demo lyrics generation clearly states simulated template

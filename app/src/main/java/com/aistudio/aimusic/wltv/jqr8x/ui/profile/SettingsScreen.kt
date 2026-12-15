@@ -18,6 +18,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
+import com.aistudio.aimusic.wltv.jqr8x.data.ai.GroqApiKeyStore
+import com.aistudio.aimusic.wltv.jqr8x.data.ai.GroqConnectionInfo
 import com.aistudio.aimusic.wltv.jqr8x.data.model.UserProfile
 import com.aistudio.aimusic.wltv.jqr8x.data.publishing.PublishingRepository
 import com.aistudio.aimusic.wltv.jqr8x.data.repository.MusicRepository
@@ -36,7 +38,9 @@ fun SettingsScreen(
     onNavigateToConnectWithUs: () -> Unit = {},
     socialLinksRepositoryOverride: SocialLinksRepository? = null,
     onNavigateToConnectedChannels: () -> Unit = {},
-    publishingRepositoryOverride: PublishingRepository? = null
+    publishingRepositoryOverride: PublishingRepository? = null,
+    groqKeyStoreOverride: GroqApiKeyStore? = null,
+    groqTestConnectionOverride: (suspend () -> Result<GroqConnectionInfo>)? = null
 ) {
     val context = LocalContext.current
     val repository = remember(repositoryOverride) { repositoryOverride ?: MusicRepository(context) }
@@ -46,6 +50,10 @@ fun SettingsScreen(
     val publishingRepository = remember(publishingRepositoryOverride, context) {
         publishingRepositoryOverride ?: PublishingRepository.getInstance(context)
     }
+    val groqKeyStore = remember(groqKeyStoreOverride, context) {
+        groqKeyStoreOverride ?: GroqApiKeyStore.getInstance(context)
+    }
+    val groqKeyConfig by groqKeyStore.configFlow.collectAsState()
     val configuredSocialLinks by socialLinksRepository.configuredLinksFlow.collectAsState()
     val publishingSessions by publishingRepository.sessionsFlow.collectAsState()
     val authorizedChannelsCount = publishingSessions.values.count { it != null }
@@ -59,6 +67,7 @@ fun SettingsScreen(
     var showDownloadsDialog by remember { mutableStateOf(false) }
     var showReportDialog by remember { mutableStateOf(false) }
     var showSocialConfigDialog by remember { mutableStateOf(false) }
+    var showGroqSettingsDialog by remember { mutableStateOf(false) }
     var infoDialogTitle by remember { mutableStateOf<String?>(null) }
     var infoDialogMessage by remember { mutableStateOf<String?>(null) }
 
@@ -97,6 +106,37 @@ fun SettingsScreen(
                     title = "My Downloads (Demo)",
                     subtitle = "Manage your offline tracks",
                     onClick = { showDownloadsDialog = true }
+                )
+            }
+
+            SettingsSection(title = "AI Provider") {
+                SettingsItem(
+                    icon = Icons.Default.AutoAwesome,
+                    title = "Groq AI (Songwriter & Ideas)",
+                    subtitle = if (groqKeyConfig.hasKey) {
+                        "Configured (${groqKeyConfig.maskedKey}) • ${groqKeyConfig.selectedModel}"
+                    } else {
+                        "Not configured — Tap to add your free Groq API key"
+                    },
+                    modifier = Modifier.testTag("settings_ai_provider_item"),
+                    onClick = { showGroqSettingsDialog = true }
+                )
+                SettingsItem(
+                    icon = Icons.Default.MusicNote,
+                    title = "AI Singing & Music Engine",
+                    subtitle = "Not connected — No free vocal music API without billing",
+                    modifier = Modifier.testTag("settings_music_engine_item"),
+                    onClick = {
+                        infoDialogTitle = "AI Singing & Music Engine Status"
+                        infoDialogMessage =
+                            "Connected for AI Lyrics: Groq AI (supports Gospel, Worship, African Gospel, Ghanaian Highlife Gospel, Afro Gospel, Reggae Gospel, and Instrumental Worship in English, Twi, Akan, Ga, and Ewe).\n\n" +
+                            "Connected for AI Singing & Full Instruments: None.\n\n" +
+                            "Why no engine is connected yet:\n" +
+                            "• Commercial vocal music APIs (Google Lyria, ElevenLabs Music, MiniMax Music, Mureka, Replicate, fal.ai, and deAPI) require paid billing or payment card verification.\n" +
+                            "• Suno and Udio do not offer an official public free developer API.\n" +
+                            "• Open-source singing models (such as ACE-Step, DiffRhythm, and YuE) are not hosted on a standing free serverless inference API and lack native Twi, Akan, Ga, and Ewe vocal pronunciation training.\n\n" +
+                            "To keep Word & Light AI Studio honest, spoken Text-to-Speech and fake demo audio are permanently disabled. Your Groq lyrics, saved projects, Gospel Mixer, and Video Studio remain fully usable."
+                    }
                 )
             }
 
@@ -400,6 +440,14 @@ fun SettingsScreen(
                 infoDialogTitle = "Social Links Updated"
                 infoDialogMessage = "Saved $activeCount active official channel(s) for Connect With Us."
             }
+        )
+    }
+
+    if (showGroqSettingsDialog) {
+        GroqAiSettingsDialog(
+            keyStore = groqKeyStore,
+            onDismiss = { showGroqSettingsDialog = false },
+            testConnectionAction = groqTestConnectionOverride
         )
     }
 

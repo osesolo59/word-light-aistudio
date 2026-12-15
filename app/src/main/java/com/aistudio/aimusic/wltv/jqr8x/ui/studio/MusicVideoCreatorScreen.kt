@@ -123,7 +123,11 @@ fun MusicVideoCreatorScreen(
     var lastAppliedMixTransferId by rememberSaveable { mutableStateOf<String?>(null) }
     var draftInitialized by rememberSaveable { mutableStateOf(false) }
 
-    val baseAudioOptions = listOf("Praise High (Gospel)", "Deep Worship (Ballad)", "African Beats (Afrobeat)")
+    val baseAudioOptions = listOf(
+        "C Major Worship Pad (WAV)",
+        "G Major Praise Pad (WAV)",
+        "D Minor Reverent Pad (WAV)"
+    )
     val baseVideoOptions = listOf("Sunlight Over Cross", "Ocean Waves", "Mountain Majesty", "Church Interior")
 
     val photos by viewModel.photos.collectAsStateWithLifecycle()
@@ -187,10 +191,6 @@ fun MusicVideoCreatorScreen(
         songTitle = idea.title
         bibleVerse = idea.bibleVerse.ifBlank { idea.summary }
         if (captions.isBlank() && idea.summary.isNotBlank()) captions = idea.summary
-        selectedAudio = "${idea.title} (${idea.genre} • ${idea.language})"
-        if (selectedAudioUri.isBlank()) {
-            selectedAudioUri = "https://storage.googleapis.com/exoplayer-test-media-0/play.mp3"
-        }
         selectedVideo = idea.videoTemplateName.ifBlank { "Sunlight Over Cross" }
         transferredIdea = idea
         lastAppliedTransferId = draft.transferId
@@ -737,7 +737,7 @@ private fun DemoNotice() {
             Icon(Icons.Default.Info, contentDescription = null, tint = MaterialTheme.colorScheme.onTertiaryContainer)
             Spacer(modifier = Modifier.width(12.dp))
             Text(
-                text = "Personal photo MP4 music videos render locally on your device via Media3 Transformer. Cloud template generation remains in Free Demo Mode.",
+                text = "Personal photo MP4 music videos render locally on your device via Media3 Transformer using your uploaded audio, Gospel Mixer exports, or built-in instrumental worship pads.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onTertiaryContainer
             )

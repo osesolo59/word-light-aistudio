@@ -82,6 +82,8 @@ import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import coil.compose.AsyncImage
+import com.aistudio.aimusic.wltv.jqr8x.data.ai.MusicAudioPolicy
+import com.aistudio.aimusic.wltv.jqr8x.data.media.AudioFileShareHelper
 import com.aistudio.aimusic.wltv.jqr8x.data.media.Media3SlideshowExporter
 import com.aistudio.aimusic.wltv.jqr8x.data.media.SlideshowExportOutput
 import com.aistudio.aimusic.wltv.jqr8x.data.media.StudioMediaHelper
@@ -688,6 +690,7 @@ fun StudioAudioPickerSection(
     savedAudioMixes: List<AudioMixProject> = emptyList(),
     onMixSelected: ((AudioMixProject) -> Unit)? = null
 ) {
+    val context = LocalContext.current
     val audioLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
@@ -778,29 +781,43 @@ fun StudioAudioPickerSection(
                     )
                 }
 
-                librarySongs.take(6).forEach { song ->
-                    val label = "${song.title.ifBlank { "Untitled Song" }} (${song.genre.ifBlank { "Gospel" }})"
-                    FilterChip(
-                        selected = selectedAudioLabel == label,
-                        onClick = { onSelectPreset(label, song.audioUrl) },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Default.MusicNote,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        },
-                        label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                    )
-                }
+                librarySongs
+                    .filter { MusicAudioPolicy.isPlayableMusicalAudio(it.audioUrl) }
+                    .take(6)
+                    .forEach { song ->
+                        val label = "${song.title.ifBlank { "Untitled Song" }} (${song.genre.ifBlank { "Gospel" }})"
+                        FilterChip(
+                            selected = selectedAudioLabel == label,
+                            onClick = { onSelectPreset(label, song.audioUrl) },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Default.MusicNote,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            },
+                            label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                        )
+                    }
 
-                presetLabels.forEach { preset ->
+                presetLabels.forEachIndexed { index, preset ->
                     FilterChip(
                         selected = selectedAudioLabel == preset,
                         onClick = {
+                            val freqHz = when (index % 3) {
+                                0 -> 261.63
+                                1 -> 196.00
+                                else -> 293.66
+                            }
+                            val padFile = AudioFileShareHelper.createBuiltInWarmPadSampleWav(
+                                context = context,
+                                sampleTitle = preset,
+                                baseFreqHz = freqHz,
+                                durationMs = 6_000L
+                            )
                             onSelectPreset(
                                 preset,
-                                "https://storage.googleapis.com/exoplayer-test-media-0/play.mp3"
+                                Uri.fromFile(padFile).toString()
                             )
                         },
                         label = { Text(preset) }
